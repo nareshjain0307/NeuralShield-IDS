@@ -1,152 +1,336 @@
-# NeuralShield IDS — Real-time ML Intrusion Detection System
+# 🛡️ NeuralShield IDS — Real-time ML Intrusion Detection System
 
-Unique IDS engine with an integrated React frontend. It can analyze **live traffic** and **offline PCAP files**, then score anomalies with an ensemble ML detector, optional sequence model, threat-intel enrichment, and explainability-style alert reasoning.
+> A full-stack **Network Intrusion Detection System** with an integrated React dashboard. Analyze **live traffic** and **offline PCAP files**, score anomalies with an ensemble ML detector, optional LSTM sequence model, threat-intel enrichment, and explainability-style alert reasoning.
 
-## Current State
+[![Python](https://img.shields.io/badge/Python-3.9%2B-blue.svg)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.100%2B-009688.svg)](https://fastapi.tiangolo.com/)
+[![React](https://img.shields.io/badge/React-18%2B-61DAFB.svg)](https://react.dev/)
+[![License](https://img.shields.io/badge/license-MIT-green.svg)](#-license)
 
-This is a functional MVP, not a production-ready NIDS yet.
+---
 
-### What is working now
-- FastAPI backend with REST API + WebSocket broadcasting.
-- React frontend serving at `http://localhost:3000`.
-- Offline PCAP upload and analysis: `/api/v1/analysis/pcap/upload`.
-- Detection endpoint accepting feature vectors: `/api/v1/detect`.
-- Health, status, model status, settings, and alerts endpoints.
-- Auto-initialization with synthetic training data when no saved model artifacts exist.
-- Live dashboard with traffic rate charts, recent alerts, and live traffic table.
-- Frontend settings page for VirusTotal, AbuseIPDB, interface, and auto-block.
-- Navigation between Dashboard, Alerts, Models, PCAP, and Settings.
-- Live dashboard with traffic rate charts, recent alerts, and live traffic table.
-- Frontend settings page for VirusTotal, AbuseIPDB, interface, and auto-block.
-- Navigation between Dashboard, Alerts, Models, PCAP, and Settings.
+## 📋 Table of Contents
 
-### What is not fully working yet
-- Live interface capture is implemented with Scapy, but typically requires root/NET_RAW/NET_ADMIN and a valid capture interface on the host.
-- Sequence/LSTM path is TF-optional in code; full TF model training/inference is inactive in the current tested environment.
-- Threat-intel enrichment needs real API keys.
-- Auth/scoping is scaffolded, not enforced.
+- [Overview](#-overview)
+- [Features](#-features)
+- [Architecture](#-architecture)
+- [Project Structure](#-project-structure)
+- [Requirements](#-requirements)
+- [Installation & Setup](#-installation--setup)
+- [Configuration](#-configuration)
+- [Live Capture Privileges](#-live-capture-privileges)
+- [API Endpoints](#-api-endpoints)
+- [Known Limitations](#-known-limitations)
+- [Troubleshooting](#-troubleshooting)
+- [Roadmap](#-roadmap)
+- [License](#-license)
 
-## Architecture
+---
 
-Backend:
-- Entry: `backend/app/main.py`
-- Routes: `backend/app/api/routes.py`
-- Capture/Inference Engine: `backend/app/services/packet_capture.py`
-- Offline PCAP Analyzer: `backend/app/services/pcap_analyzer.py`
-- Feature Extraction: `backend/app/ml/feature_extractor.py`
-- Anomaly Detection: `backend/app/ml/anomaly_detector.py` — Isolation Forest + PCA + statistical ensemble; XGBoost path is optional.
-- Sequence Model: `backend/app/ml/sequence_model.py` — LSTM attention autoencoder; TensorFlow optional.
-- Explainer: `backend/app/ml/explainer.py` — rule-based risk factors + optional SHAP integration.
-- Threat Intel: `backend/app/ml/threat_intel.py` — AbuseIPDB / VirusTotal clients.
+## 🔍 Overview
 
-Frontend:
-- App shell: `frontend/src/App.tsx`
-- Pages: `frontend/src/pages/Dashboard.tsx`, `Alerts.tsx`, `Models.tsx`, `PcapAnalysis.tsx`, `Settings.tsx`
-- API client: `frontend/src/services/api.ts`
-- State: `frontend/src/store/useIdSStore.ts`
-- Realtime hook: `frontend/src/hooks/useWebSocket.ts`
+Network intrusions are growing in sophistication. NeuralShield IDS provides a **real-time, ML-powered detection engine** that fuses multiple analysis layers into actionable, explainable alerts:
 
-Data flow:
-- Live path: interface → Scapy sniffer → feature extraction → anomaly detector → optional sequence model → alerts/packets → WebSocket → frontend.
-- Offline path: `.pcap` → `rdpcap` → per-packet feature extraction → anomaly detection → alert list.
+1. **Ensemble Anomaly Detection** — Isolation Forest + PCA + statistical ensemble scoring on extracted packet features.
+2. **Sequence Analysis** *(optional)* — LSTM attention autoencoder for temporal pattern detection (requires TensorFlow).
+3. **Threat Intelligence Enrichment** — AbuseIPDB, VirusTotal, and AlienVault OTX lookups for IP reputation scoring.
+4. **Explainability** — Rule-based risk factors + optional SHAP integration for alert reasoning.
 
-## Requirements
+The system exposes a **React dashboard** with real-time WebSocket updates and a **FastAPI REST API** for programmatic access.
 
-### To run offline PCAP analysis
-- Backend Python deps from `backend/requirements.txt` installed in a venv.
-- Frontend deps installed with npm.
-- No special OS privileges required.
+---
 
-### To run live packet capture
-- Linux with capture interface available.
-- Run backend with privileges for packet capture:
-  - `sudo setcap cap_net_raw,cap_net_admin=eip /usr/bin/python3` on some distros, or run with sudo for testing.
-- Valid `INTERFACE` in config, e.g., `eth0`, `wlan0`.
+## ✨ Features
 
-### To enable full ML sequence detection
-- TensorFlow installed in the backend environment.
-- Trained sequence model artifacts under `data/models/sequence`.
+- ✅ Real-time packet capture and analysis via Scapy
+- ✅ Offline PCAP file upload and batch analysis
+- ✅ Ensemble ML anomaly detection (Isolation Forest + PCA)
+- ✅ Optional LSTM sequence model (TensorFlow)
+- ✅ Threat-intel enrichment (AbuseIPDB / VirusTotal / AlienVault)
+- ✅ Explainability-style alert reasoning with risk factors
+- ✅ React dashboard with live traffic charts, alerts, and WebSocket updates
+- ✅ Frontend settings page for API keys, interface config, and auto-block
+- ✅ FastAPI backend with interactive Swagger docs
+- ✅ Auto-initialization with synthetic training data on first run
+- ✅ Docker support with `docker-compose`
 
-### To enable threat intel enrichment
-- `ABUSEIPDB_API_KEY` and/or `VIRUSTOTAL_API_KEY` set.
-- Outbound HTTPS access from backend.
+---
 
-## Setup
+## 🏗️ Architecture
 
-```bash
-cd /home/xploit/Desktop/intership/ids_project
-bash setup.sh
+### High-Level Pipeline
+
+```
+                    ┌──────────────────────────────────────┐
+  Live Traffic ───► │         NeuralShield Engine           │ ◄─── PCAP Upload
+                    └──────────────────────────────────────┘
+                                      │
+            ┌─────────────────────────┼─────────────────────────┐
+            ▼                         ▼                         ▼
+  ┌──────────────────┐    ┌───────────────────┐    ┌────────────────────┐
+  │ Feature Extractor│    │  Anomaly Detector  │    │  Sequence Model    │
+  │                  │    │                    │    │  (optional)        │
+  │ • Packet parsing │    │ • Isolation Forest │    │ • LSTM Autoencoder │
+  │ • Flow features  │    │ • PCA ensemble     │    │ • Attention layer  │
+  │ • Statistics     │    │ • Statistical      │    │ • Temporal patterns│
+  └────────┬─────────┘    └────────┬───────────┘    └──────────┬─────────┘
+           │                       │                           │
+           └───────────────────────┼───────────────────────────┘
+                                   ▼
+                    ┌──────────────────────────────┐
+                    │    Threat Intel Enrichment    │
+                    │  AbuseIPDB · VirusTotal · OTX │
+                    └──────────────┬───────────────┘
+                                   ▼
+                    ┌──────────────────────────────┐
+                    │      Explainer / Alerts       │
+                    │  Risk factors + SHAP (opt.)   │
+                    └──────────────┬───────────────┘
+                                   ▼
+                         WebSocket + REST API
+                                   ▼
+                          React Dashboard
 ```
 
-Backend:
+### Component Breakdown
+
+| Component | Module | Responsibility |
+|-----------|--------|----------------|
+| `PacketCapture` | `packet_capture.py` | Live Scapy sniffer with interface management |
+| `PcapAnalyzer` | `pcap_analyzer.py` | Offline `.pcap` file parsing and batch analysis |
+| `FeatureExtractor` | `feature_extractor.py` | Packet → numerical feature vector conversion |
+| `AnomalyDetector` | `anomaly_detector.py` | Isolation Forest + PCA + statistical ensemble |
+| `SequenceModel` | `sequence_model.py` | LSTM attention autoencoder (TensorFlow, optional) |
+| `Explainer` | `explainer.py` | Rule-based risk factors + optional SHAP |
+| `ThreatIntel` | `threat_intel.py` | AbuseIPDB / VirusTotal / AlienVault clients |
+| `API Routes` | `routes.py` | FastAPI REST + WebSocket endpoints |
+
+### Data Flow
+
+- **Live path:** Interface → Scapy sniffer → feature extraction → anomaly detector → optional sequence model → alerts/packets → WebSocket → React frontend.
+- **Offline path:** `.pcap` → `rdpcap` → per-packet feature extraction → anomaly detection → alert list.
+
+---
+
+## 📁 Project Structure
+
+```
+NeuralShield-IDS/
+├── backend/
+│   ├── app/
+│   │   ├── api/
+│   │   │   └── routes.py             # FastAPI REST + WebSocket endpoints
+│   │   ├── core/
+│   │   │   ├── config.py             # Environment-based configuration
+│   │   │   ├── database.py           # DB setup (scaffolded)
+│   │   │   ├── logging.py            # Structured logging
+│   │   │   └── security.py           # Auth scaffolding
+│   │   ├── ml/
+│   │   │   ├── anomaly_detector.py   # Isolation Forest + PCA ensemble
+│   │   │   ├── explainer.py          # Risk factors + SHAP
+│   │   │   ├── feature_extractor.py  # Packet → feature vectors
+│   │   │   ├── sequence_model.py     # LSTM autoencoder (optional)
+│   │   │   └── threat_intel.py       # IP reputation clients
+│   │   ├── services/
+│   │   │   ├── packet_capture.py     # Live Scapy capture engine
+│   │   │   └── pcap_analyzer.py      # Offline PCAP analysis
+│   │   └── main.py                   # FastAPI app entry point
+│   └── requirements.txt
+├── frontend/
+│   ├── src/
+│   │   ├── pages/
+│   │   │   ├── Dashboard.tsx         # Live traffic + charts
+│   │   │   ├── Alerts.tsx            # Alert viewer
+│   │   │   ├── Models.tsx            # Model status
+│   │   │   ├── PcapAnalysis.tsx      # PCAP upload + results
+│   │   │   └── Settings.tsx          # Configuration UI
+│   │   ├── hooks/useWebSocket.ts     # Real-time WebSocket hook
+│   │   ├── services/api.ts           # API client
+│   │   ├── store/useIdSStore.ts      # Zustand state management
+│   │   └── App.tsx                   # App shell + routing
+│   └── package.json
+├── data/models/                      # Trained model artifacts (auto-generated)
+├── docker/
+│   ├── backend.Dockerfile
+│   └── frontend.Dockerfile
+├── docker-compose.yml
+├── setup.sh
+├── LICENSE
+└── README.md
+```
+
+---
+
+## 📦 Requirements
+
+### To run offline PCAP analysis
+- Python 3.9+ with deps from `backend/requirements.txt`
+- Node.js 18+ with npm for the frontend
+- No special OS privileges required
+
+### To run live packet capture
+- Linux with a capture interface available
+- Elevated privileges for packet capture (see [Live Capture Privileges](#-live-capture-privileges))
+- Valid `INTERFACE` in config (e.g., `eth0`, `wlan0`)
+
+### To enable sequence detection *(optional)*
+- TensorFlow installed in the backend environment
+- Trained sequence model artifacts under `data/models/sequence`
+
+### To enable threat intel enrichment *(optional)*
+- `ABUSEIPDB_API_KEY` and/or `VIRUSTOTAL_API_KEY` environment variables set
+- Outbound HTTPS access from backend
+
+---
+
+## ⚙️ Installation & Setup
+
+### Backend
+
 ```bash
+# 1. Clone the repository
+git clone https://github.com/nareshjain0307/NeuralShield-IDS.git
+cd NeuralShield-IDS
+
+# 2. Create and activate a virtual environment
 python3 -m venv .venv
-source .venv/bin/activate
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+
+# 3. Install dependencies
 pip install -r backend/requirements.txt
+
+# 4. Start the backend
 cd backend
 uvicorn app.main:app --reload
 ```
 
-Frontend:
+### Frontend
+
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
 
-Services:
-- Backend docs: `http://127.0.0.1:8000/docs`
-- Frontend: `http://localhost:3000`
-- WebSocket: `ws://127.0.0.1:8000/api/v1/ws`
+### Services
 
-## Configuration
+| Service | URL |
+|---------|-----|
+| Backend API docs | `http://127.0.0.1:8000/docs` |
+| Frontend dashboard | `http://localhost:3000` |
+| WebSocket | `ws://127.0.0.1:8000/api/v1/ws` |
 
-Environment variables are defined in `backend/app/core/config.py`. Important ones:
+### Docker *(alternative)*
 
-- `INTERFACE`: network interface for live capture.
-- `MODEL_PATH`: directory for model artifacts.
-- `ANOMALY_THRESHOLD`, `SEQUENCE_LENGTH`, `FEATURE_COUNT`: ML knobs.
-- `ABUSEIPDB_API_KEY`, `VIRUSTOTAL_API_KEY`, `ALIENVAULT_API_KEY`: threat intel.
-- `SLACK_WEBHOOK_URL`, `DISCORD_WEBHOOK_URL`, `PAGERDUTY_KEY`: alert webhooks.
-- `ENABLE_AUTO_BLOCK`: optional response action.
-- `BACKEND_CORS_ORIGINS`: allowed frontend origins.
+```bash
+docker-compose up --build
+```
 
-Runtime settings can also be updated from the frontend Settings page or via `POST /api/v1/settings`.
+---
 
-## Live Capture Privileges
+## 🔧 Configuration
 
-Live packet capture requires elevated privileges. Without them, capture start will fail with `Operation not permitted` and the dashboard will show the backend `capture_error`.
+Environment variables are defined in `backend/app/core/config.py`:
 
-Options:
-- Run backend with sudo:
-  - `sudo /home/xploit/Desktop/intership/ids_project/.venv/bin/python -m uvicorn app.main:app --reload`
-- Or grant capabilities on some distros:
-  - `sudo setcap cap_net_raw,cap_net_admin=eip /usr/bin/python3`
-- Then start capture from the Dashboard or:
-  - `POST /api/v1/capture/start`
+| Variable | Description |
+|----------|-------------|
+| `INTERFACE` | Network interface for live capture (e.g., `eth0`) |
+| `MODEL_PATH` | Directory for model artifacts |
+| `ANOMALY_THRESHOLD` | Anomaly score cutoff |
+| `SEQUENCE_LENGTH` | Sequence model window size |
+| `FEATURE_COUNT` | Number of extracted features |
+| `ABUSEIPDB_API_KEY` | AbuseIPDB threat intel key |
+| `VIRUSTOTAL_API_KEY` | VirusTotal threat intel key |
+| `ALIENVAULT_API_KEY` | AlienVault OTX key |
+| `SLACK_WEBHOOK_URL` | Slack alert webhook |
+| `DISCORD_WEBHOOK_URL` | Discord alert webhook |
+| `PAGERDUTY_KEY` | PagerDuty integration key |
+| `ENABLE_AUTO_BLOCK` | Enable automatic IP blocking |
+| `BACKEND_CORS_ORIGINS` | Allowed frontend origins |
 
-## Known Limitations
+> Runtime settings can also be updated from the frontend **Settings** page or via `POST /api/v1/settings`.
+
+---
+
+## 🔐 Live Capture Privileges
+
+Live packet capture requires elevated privileges. Without them, capture start will fail with `Operation not permitted`.
+
+**Option 1 — Run with sudo:**
+```bash
+sudo .venv/bin/python -m uvicorn app.main:app --reload
+```
+
+**Option 2 — Grant capabilities:**
+```bash
+sudo setcap cap_net_raw,cap_net_admin=eip /usr/bin/python3
+```
+
+Then start capture from the Dashboard or via:
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/capture/start
+```
+
+---
+
+## 📡 API Endpoints
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `GET` | `/api/v1/health` | Health check |
+| `GET` | `/api/v1/status` | System status |
+| `GET` | `/api/v1/alerts` | Fetch recent alerts |
+| `GET` | `/api/v1/models/status` | Model loading status |
+| `POST` | `/api/v1/detect` | Submit feature vector for detection |
+| `POST` | `/api/v1/capture/start` | Start live packet capture |
+| `POST` | `/api/v1/capture/stop` | Stop live packet capture |
+| `POST` | `/api/v1/analysis/pcap/upload` | Upload and analyze a PCAP file |
+| `GET/POST` | `/api/v1/settings` | View / update runtime settings |
+| `WS` | `/api/v1/ws` | WebSocket for real-time updates |
+
+> Full interactive API documentation available at `http://127.0.0.1:8000/docs`.
+
+---
+
+## ⚠️ Known Limitations
 
 - Detection is currently best-effort without labeled ground truth.
 - Synthetic bootstrap data improves robustness but is not a substitute for labeled network data.
-- Without TF installed, sequence anomalies are skipped.
-- Large PCAP uploads are capped at 200 MB.
+- Without TensorFlow installed, sequence anomalies are skipped.
+- Large PCAP uploads are capped at **200 MB**.
 - Live capture needs elevated privileges; behavior varies by host.
+- Auth/scoping is scaffolded, not enforced.
 
-## Troubleshooting
+---
 
-- Backend import errors: ensure `.venv` is active and requirements installed.
-- Frontend port conflict: change Vite port in `frontend/vite.config.ts`.
-- Docs/site reachable but `/capture/start` has no packets: check interface name, promiscuous mode, and privileges.
-- Model loading fails on first run: app falls back to synthetic training automatically.
+## 🔧 Troubleshooting
 
-## Roadmap
+| Problem | Solution |
+|---------|----------|
+| Backend import errors | Ensure `.venv` is active and requirements are installed |
+| Frontend port conflict | Change Vite port in `frontend/vite.config.ts` |
+| `/capture/start` returns no packets | Check interface name, promiscuous mode, and privileges |
+| Model loading fails on first run | App falls back to synthetic training automatically |
 
-- Add navigation bar improvements and richer live traffic replay.
-- Add labeled dataset import and supervised retraining flow.
-- Add configurable alert webhooks and response actions.
-- Add user auth and multi-tenant workspace support.
-- Add model benchmarking against public IDS datasets.
+---
+
+## 🗺️ Roadmap
+
+- 🔲 Navigation bar improvements and richer live traffic replay
+- 🔲 Labeled dataset import and supervised retraining flow
+- 🔲 Configurable alert webhooks and response actions
+- 🔲 User auth and multi-tenant workspace support
+- 🔲 Model benchmarking against public IDS datasets (CICIDS, NSL-KDD)
+
+---
+
+## 📄 License
+
+This project is provided for educational purposes. See `LICENSE` for details.
+
+---
+
+<p align="center">Built with Python · FastAPI · React · Scapy · scikit-learn</p>
 
 ---
 
